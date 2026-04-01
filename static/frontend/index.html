@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demo de Autenticacao</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">Frontend demonstrativo</p>
+      <h1>Exemplo visual de autenticacao, autorizacao e controle de acesso</h1>
+      <p class="hero-text">
+        Esta pagina conversa com o backend da aula e mostra, de forma simples,
+        como um usuario comum enxergaria cada tipo de acesso.
+      </p>
+      <div class="notice">
+        <strong>Importante:</strong> para manter o backend intacto, esta pagina foi publicada
+        no servimento estatico padrao do Flask. Acesse em
+        <code>/static/frontend/index.html</code>.
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>1. Teste rapido de rota publica</h2>
+      <p>Esta chamada nao exige autenticacao.</p>
+      <button type="button" data-action="public">Consultar /public</button>
+      <pre id="result-public" class="result">Clique no botao para ver a resposta.</pre>
+    </section>
+
+    <section class="card">
+      <h2>2. Autenticacao basica</h2>
+      <p>
+        O usuario envia nome e senha em todas as requisicoes para a rota protegida.
+      </p>
+
+      <div class="form-grid">
+        <label>
+          Usuario
+          <input id="basic-username" type="text" value="alice">
+        </label>
+
+        <label>
+          Senha
+          <input id="basic-password" type="password" value="alice123">
+        </label>
+      </div>
+
+      <button type="button" data-action="basic">Testar /basic/protegido</button>
+      <pre id="result-basic" class="result">A resposta da autenticacao basica aparecera aqui.</pre>
+    </section>
+
+    <section class="card">
+      <h2>3. Login com token Bearer</h2>
+      <p>
+        Primeiro o usuario faz login. Depois usa o token nas proximas requisicoes.
+      </p>
+
+      <div class="form-grid">
+        <label>
+          Usuario
+          <input id="token-username" type="text" value="alice">
+        </label>
+
+        <label>
+          Senha
+          <input id="token-password" type="password" value="alice123">
+        </label>
+      </div>
+
+      <div class="button-row">
+        <button type="button" data-action="login">Fazer login em /login</button>
+        <button type="button" data-action="profile">Consultar /token/perfil</button>
+        <button type="button" data-action="admin">Consultar /admin/usuarios</button>
+      </div>
+
+      <label class="token-block">
+        Token atual
+        <textarea id="token-value" rows="3" placeholder="O token gerado aparecera aqui."></textarea>
+      </label>
+
+      <pre id="result-token" class="result">As respostas do fluxo com token aparecerao aqui.</pre>
+    </section>
+
+    <section class="card">
+      <h2>4. Autenticacao com API key</h2>
+      <p>
+        O cliente envia uma chave fixa. Depois disso, o backend ainda verifica permissoes.
+      </p>
+
+      <label>
+        API key
+        <input id="api-key" type="text" value="APIKEY-ALICE-123">
+      </label>
+
+      <button type="button" data-action="api-key">Testar /api-key/relatorios</button>
+      <pre id="result-api-key" class="result">A resposta da API key aparecera aqui.</pre>
+    </section>
+
+    <section class="card">
+      <h2>5. Controle de acesso ao recurso</h2>
+      <p>
+        Um usuario comum so pode ver os proprios dados. O admin pode ver dados de qualquer usuario.
+      </p>
+
+      <label>
+        Usuario alvo
+        <input id="resource-username" type="text" value="bruno">
+      </label>
+
+      <button type="button" data-action="resource">Testar /usuarios/&lt;username&gt;/dados</button>
+      <pre id="result-resource" class="result">A resposta do controle de acesso aparecera aqui.</pre>
+    </section>
+  </main>
+
+  <script>
+    function formatResponse(status, data) {
+      return JSON.stringify({ status, data }, null, 2);
+    }
+
+    async function requestJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({ error: "Resposta nao esta em JSON." }));
+      return { status: response.status, data };
+    }
+
+    async function showResult(elementId, requestPromise) {
+      const target = document.getElementById(elementId);
+      target.textContent = "Carregando...";
+
+      try {
+        const { status, data } = await requestPromise;
+        target.textContent = formatResponse(status, data);
+      } catch (error) {
+        target.textContent = formatResponse(500, {
+          error: "Falha ao chamar o backend.",
+          details: error.message
+        });
+      }
+    }
+
+    function getToken() {
+      return document.getElementById("token-value").value.trim();
+    }
+
+    document.querySelector('[data-action="public"]').addEventListener("click", () => {
+      showResult("result-public", requestJson("/public"));
+    });
+
+    document.querySelector('[data-action="basic"]').addEventListener("click", () => {
+      const username = document.getElementById("basic-username").value.trim();
+      const password = document.getElementById("basic-password").value;
+      const credentials = btoa(`${username}:${password}`);
+
+      showResult(
+        "result-basic",
+        requestJson("/basic/protegido", {
+          headers: {
+            Authorization: `Basic ${credentials}`
+          }
+        })
+      );
+    });
+
+    document.querySelector('[data-action="login"]').addEventListener("click", async () => {
+      const username = document.getElementById("token-username").value.trim();
+      const password = document.getElementById("token-password").value;
+
+      const result = await requestJson("/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      if (result.data.access_token) {
+        document.getElementById("token-value").value = result.data.access_token;
+      }
+
+      document.getElementById("result-token").textContent = formatResponse(result.status, result.data);
+    });
+
+    document.querySelector('[data-action="profile"]').addEventListener("click", () => {
+      const token = getToken();
+
+      showResult(
+        "result-token",
+        requestJson("/token/perfil", {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        })
+      );
+    });
+
+    document.querySelector('[data-action="admin"]').addEventListener("click", () => {
+      const token = getToken();
+
+      showResult(
+        "result-token",
+        requestJson("/admin/usuarios", {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        })
+      );
+    });
+
+    document.querySelector('[data-action="api-key"]').addEventListener("click", () => {
+      const apiKey = document.getElementById("api-key").value.trim();
+
+      showResult(
+        "result-api-key",
+        requestJson("/api-key/relatorios", {
+          headers: {
+            "X-API-Key": apiKey
+          }
+        })
+      );
+    });
+
+    document.querySelector('[data-action="resource"]').addEventListener("click", () => {
+      const username = document.getElementById("resource-username").value.trim();
+      const token = getToken();
+
+      showResult(
+        "result-resource",
+        requestJson(`/usuarios/${encodeURIComponent(username)}/dados`, {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        })
+      );
+    });
+  </script>
+</body>
+</html>
